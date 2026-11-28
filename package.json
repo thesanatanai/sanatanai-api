@@ -1,0 +1,49 @@
+{
+  "name": "sanatanai-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone backend for Sanatan AI: auth with refresh tokens, chats, memories and streaming Gemini replies.",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=.env dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "@ishubhamx/panchangam-js": "^3.0.0",
+    "@tavily/core": "^1.1.0",
+    "cookie": "^2.0.2",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "google-auth-library": "^11.3.4",
+    "helmet": "^8.3.0",
+    "jose": "^6.2.18",
+    "mongoose": "^9.13.1",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "resend": "^6.39.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.7",
+    "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^5.1.1",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.1"
+  }
+}
