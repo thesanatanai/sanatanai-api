@@ -1,7 +1,6 @@
 import cors from "cors";
 import express from "express";
 import type { Express } from "express";
-import { default as helmet } from "helmet";
 import { pinoHttp } from "pino-http";
 import type { Logger } from "pino";
 import { aiRoutes } from "./ai/routes.js";
@@ -18,6 +17,7 @@ import { cookieSettings } from "./config.js";
 import type { Config } from "./config.js";
 import { originGuard } from "./auth/csrf.js";
 import { errorHandler, notFoundHandler } from "./lib/errors.js";
+import { helmet } from "./lib/helmet.js";
 import type { Stores } from "./stores/types.js";
 import { userRoutes } from "./users/routes.js";
 
