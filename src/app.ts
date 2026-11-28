@@ -1,7 +1,7 @@
 import cors from "cors";
 import express from "express";
 import type { Express } from "express";
-import helmet from "helmet";
+import { default as helmet } from "helmet";
 import { pinoHttp } from "pino-http";
 import type { Logger } from "pino";
 import { aiRoutes } from "./ai/routes.js";
