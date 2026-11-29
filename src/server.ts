@@ -1,16 +1,11 @@
-import { createApp } from "./app.js";
-import { createGeminiClient } from "./ai/gemini.js";
-import { createTavilyTools } from "./ai/tools.js";
-import { createGoogleVerifier } from "./auth/google.js";
-import { createConsoleMailer, createResendMailer } from "./auth/mailer.js";
-import { ConfigError, loadConfig } from "./config.js";
-import { createLogger } from "./lib/logger.js";
-import { createStores } from "./stores/index.js";
+import { bootstrap } from "./bootstrap.js";
+import type { Runtime } from "./bootstrap.js";
+import { ConfigError } from "./config.js";
 
 async function main() {
-  let config;
+  let runtime: Runtime;
   try {
-    config = loadConfig();
+    runtime = await bootstrap();
   } catch (err) {
     if (err instanceof ConfigError) {
       console.error(err.message);
@@ -18,22 +13,7 @@ async function main() {
     }
     throw err;
   }
-
-  const logger = createLogger(config);
-  const stores = await createStores(config);
-
-  const app = createApp({
-    config,
-    logger,
-    stores,
-    mailer:
-      config.MAILER === "console"
-        ? createConsoleMailer(logger)
-        : createResendMailer(config.RESEND_API!, config.MAIL_FROM),
-    google: createGoogleVerifier(config.GOOGLE_CLIENT_ID),
-    gemini: createGeminiClient(config.GENAI),
-    web: createTavilyTools(config.TAVILY_API, logger),
-  });
+  const { app, config, logger, stores } = runtime;
 
   const server = app.listen(config.PORT, () => {
     logger.info({ port: config.PORT, store: config.STORE, env: config.NODE_ENV }, "sanatanai-api is listening");
