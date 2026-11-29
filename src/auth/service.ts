@@ -153,7 +153,7 @@ export class AuthService {
 
     if (!session) {
       const replayed = await sessions.findByHash(oldHash);
-      if (replayed && replayed.previousHash === oldHash) {
+      if (replayed?.previousHash === oldHash) {
         if (replayed.rotatedAt !== null && now - replayed.rotatedAt < REFRESH_RACE_GRACE_MS) {
           // Probably two tabs refreshing at once. The other one won; do not punish.
           throw unauthorized("This token was just replaced. Use the newest one.", "refresh_race");
