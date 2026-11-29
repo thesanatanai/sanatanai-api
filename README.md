@@ -66,7 +66,7 @@ The server refuses to start, and lists every problem at once, when the configura
 | `COOKIE_SAMESITE` | `lax` | `lax`, `strict` or `none` (`none` needs secure cookies; use it only if the site and API are on different domains) |
 | `BODY_LIMIT` | `20mb` | Largest JSON body (attachments are sent inline as base64) |
 | `STORE` | `mongo` | `mongo` or `memory` |
-| `MONGO_URI` | | Needed for `mongo` |
+| `MONGO_URI` | | Needed for `mongo`; production deployments must use a remotely reachable MongoDB host, not localhost |
 | `MAILER` | `resend` | `resend` or `console` |
 | `RESEND_API`, `MAIL_FROM` | | Needed for `resend` |
 | `JWT_SECRET` | | At least 32 characters. `openssl rand -base64 48` |
@@ -194,6 +194,7 @@ CI runs them against a MongoDB service (`.github/workflows/ci.yml`).
 ## Deploying
 
 - Set `NODE_ENV=production`, `STORE=mongo`, `MAILER=resend`, a strong `JWT_SECRET`, `CORS_ORIGINS` (your site) and `TRUST_PROXY` (number of proxies).
+- Set `MONGO_URI` to the connection string for your hosted MongoDB deployment in the hosting provider's production environment variables; a localhost URI cannot be reached by a serverless function.
 - **Cookies need the site and the API to be same-site**: for example `example.com` and `api.example.com` with `COOKIE_DOMAIN=example.com`. On `localhost`, any ports work. For unrelated domains use `COOKIE_SAMESITE=none` (secure cookies), or make the API same-origin with a rewrite on the site.
 - Streaming needs a host that does not buffer responses and allows connections that last a minute or more. The server sends `X-Accel-Buffering: no` and a keep-alive every 15 seconds. This is not a fit for functions with short time limits.
 - `GET /healthz` is the liveness check, `GET /readyz` also checks the database.
