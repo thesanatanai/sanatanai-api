@@ -1,8 +1,11 @@
 import { parseCookie, stringifySetCookie } from "cookie";
 import type { Request, Response } from "express";
 
-/** Cookie names. The site and the API must agree on them. */
-export const ACCESS_COOKIE = "access_token";
+/**
+ * The only cookie is the refresh token. The access token is never put in a cookie: the page
+ * keeps it in memory and sends it as `Authorization: Bearer`, so no other site can make the
+ * browser send it, and no script can read the refresh token.
+ */
 export const REFRESH_COOKIE = "refresh_token";
 
 export interface CookieSettings {
@@ -25,7 +28,7 @@ export function readCookie(req: Request, name: string): string | undefined {
 }
 
 export function hasSessionCookie(req: Request) {
-  return readCookie(req, ACCESS_COOKIE) !== undefined || readCookie(req, REFRESH_COOKIE) !== undefined;
+  return readCookie(req, REFRESH_COOKIE) !== undefined;
 }
 
 const base = (settings: CookieSettings) =>
@@ -38,22 +41,16 @@ const base = (settings: CookieSettings) =>
     ...(settings.domain ? { domain: settings.domain } : {}),
   }) as const;
 
-/**
- * Puts both tokens in cookies. The access cookie lives as long as the access
- * token; the refresh cookie as long as the session, and every refresh slides it.
- */
+/** Puts the refresh token in its cookie. It lives as long as the session, and every refresh slides it. */
 export function setSessionCookies(
   res: Response,
   settings: CookieSettings,
-  tokens: { accessToken: string; accessMaxAgeSeconds: number; refreshToken: string; refreshMaxAgeSeconds: number },
+  tokens: { refreshToken: string; refreshMaxAgeSeconds: number },
 ) {
-  res.append("Set-Cookie", stringifySetCookie({ name: ACCESS_COOKIE, value: tokens.accessToken, ...base(settings), maxAge: tokens.accessMaxAgeSeconds }));
   res.append("Set-Cookie", stringifySetCookie({ name: REFRESH_COOKIE, value: tokens.refreshToken, ...base(settings), maxAge: tokens.refreshMaxAgeSeconds }));
 }
 
-/** Removes both cookies from the browser. */
+/** Removes the refresh cookie from the browser. */
 export function clearSessionCookies(res: Response, settings: CookieSettings) {
-  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE]) {
-    res.append("Set-Cookie", stringifySetCookie({ name, value: "", ...base(settings), maxAge: 0, expires: new Date(0) }));
-  }
+  res.append("Set-Cookie", stringifySetCookie({ name: REFRESH_COOKIE, value: "", ...base(settings), maxAge: 0, expires: new Date(0) }));
 }

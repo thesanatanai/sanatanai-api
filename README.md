@@ -81,7 +81,7 @@ The server refuses to start, and lists every problem at once, when the configura
 
 ## API
 
-All paths start with `/v1`. Bodies are JSON. Errors are `{ "error": "message", "code": "machine_readable" }`, and invalid input is `400` with the `issues` that failed. Everything except `/v1/auth/*`, `/healthz` and `/readyz` needs the access token: `Authorization: Bearer <token>`, or else the `access_token` cookie. A bad bearer header is never rescued by a cookie.
+All paths start with `/v1`. Bodies are JSON. Errors are `{ "error": "message", "code": "machine_readable" }`, and invalid input is `400` with the `issues` that failed. Everything except `/v1/auth/*`, `/healthz` and `/readyz` needs the access token in `Authorization: Bearer <token>`. It is never read from a cookie.
 
 ### Sign-in
 
@@ -94,12 +94,11 @@ All paths start with `/v1`. Bodies are JSON. Errors are `{ "error": "message", "
 | `POST /auth/logout` | none, or `{ refreshToken }` | `204`, and the cookies are cleared |
 | `POST /auth/logout-all` | (access token) | `204`, every session of the user ends, cookies cleared |
 
-**Two modes.** By default (browsers) the API sets two cookies and answers `{ accessToken, expiresIn, user }`:
+**Two modes.** By default (browsers) the API sets one cookie and answers `{ accessToken, expiresIn, user }`:
 
-- `access_token`: the JWT, `Max-Age` = its life.
-- `refresh_token`: opaque, `Max-Age` 30 days, slides on every refresh.
+- `refresh_token`: opaque, `Max-Age` 30 days, slides on every refresh. `HttpOnly`, `Path=/`, `SameSite=Lax` (see `COOKIE_*`).
 
-Both are `HttpOnly`, `Path=/`, `SameSite=Lax` (see `COOKIE_*`). The refresh token is never in a body, so **a renewal is a plain `POST /auth/refresh` with no body**: the API reads the cookie. The access token is in the body so a page can keep it in memory.
+The access token is **never a cookie**: it is in the body, so a page keeps it in memory and sends it as a bearer token. The refresh token is never in a body, so **a renewal is a plain `POST /auth/refresh` with no body**: the API reads the cookie.
 
 Send `X-Auth-Mode: bearer` (apps) and nothing is set as a cookie: the answer is `{ tokenType: "Bearer", accessToken, expiresIn, refreshToken, user }`, and refresh and logout take `{ refreshToken }`.
 
@@ -157,14 +156,14 @@ A failure after the stream has started is an event, not a status: `data: {"type"
 
 **Browser (what the Sanatan AI site does):**
 
-1. The site's server reads the `access_token` cookie, loads the page's data from the API with it, and passes the token to the page, which keeps it **in memory** (never in `localStorage`). The site's proxy renews a session whose access token has ended (a bodiless `POST /auth/refresh` with the refresh cookie) before rendering, and passes the new cookies on to the browser.
+1. A freshly loaded page has no access token. It gets one with a bodiless `POST /auth/refresh` (`credentials: "include"`) and keeps it **in memory** (never in `localStorage` or a cookie). Only the browser spends the refresh token, because only the browser can store the new cookie atomically. The site's server never renews a session: a refresh token works once, and a server-rendered page cannot set cookies.
 2. The page sends `Authorization: Bearer <token>` with `credentials: "omit"`. On a `401`, it renews with `POST /auth/refresh` (`credentials: "include"`, no body), keeps the new `accessToken`, and repeats the call once.
 3. **Renew with one request at a time.** A refresh token works once. Use a lock (`navigator.locks`) for several tabs. Two renewals at the same moment spend the same token; the loser gets `401 refresh_race` (inside a ten-second grace) and must wait a moment and renew again with the newer cookie, not sign out.
 4. Sign out on `401` with `invalid_refresh_token` or `refresh_reused` (a spent token came back after the grace: the whole session is revoked on purpose). Do **not** sign out on network errors, `5xx` or `429`.
 
 **Apps:** use `X-Auth-Mode: bearer`, keep both tokens, send the access token as a bearer token, and renew a little before it ends or on a `401`, with the same rules 3 and 4.
 
-The reference implementation is `src/utils/api.ts` and `src/proxy.ts` in the Sanatan AI site.
+The reference implementation is `src/utils/api.ts` in the Sanatan AI site.
 
 ## Layout
 
