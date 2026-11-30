@@ -45,12 +45,15 @@ const base = (settings: CookieSettings) =>
 export function setSessionCookies(
   res: Response,
   settings: CookieSettings,
-  tokens: { refreshToken: string; refreshMaxAgeSeconds: number },
+  tokens: { accessToken: string; accessMaxAgeSeconds: number; refreshToken: string; refreshMaxAgeSeconds: number },
 ) {
+  res.append("Set-Cookie", stringifySetCookie({ name: ACCESS_COOKIE, value: tokens.accessToken, ...base(settings), maxAge: tokens.accessMaxAgeSeconds }));
   res.append("Set-Cookie", stringifySetCookie({ name: REFRESH_COOKIE, value: tokens.refreshToken, ...base(settings), maxAge: tokens.refreshMaxAgeSeconds }));
 }
 
 /** Removes both cookies from the browser. */
 export function clearSessionCookies(res: Response, settings: CookieSettings) {
-    res.append("Set-Cookie", stringifySetCookie({ name: REFRESH_COOKIE, value: "", ...base(settings), maxAge: 0, expires: new Date(0) }));
+  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE]) {
+    res.append("Set-Cookie", stringifySetCookie({ name, value: "", ...base(settings), maxAge: 0, expires: new Date(0) }));
+  }
 }
