@@ -22,57 +22,61 @@ async function browserSignIn(h: Harness, email = "ada@example.com") {
     .set("Origin", ORIGIN)
     .send({ email, otp: h.mail.lastOtp(email)! })
     .expect(200);
-  const access = valueOf(find(res, "access_token"));
   const refresh = valueOf(find(res, "refresh_token"));
-  return { res, access, refresh, cookie: `access_token=${access}; refresh_token=${refresh}` };
+  return { res, refresh, cookie: `refresh_token=${refresh}` };
 }
 
 describe("signing in from a browser", () => {
-  it("puts both tokens in HttpOnly cookies, and gives the page only the access token in the body", async () => {
+  it("puts only the refresh token in an HttpOnly cookie, and gives the page the access token in the body", async () => {
     const h = createHarness({ config: cookieConfig });
-    const { res, access, refresh } = await browserSignIn(h);
+    const { res, refresh } = await browserSignIn(h);
 
-    expect(access.split(".")).toHaveLength(3); // a JWT
     expect(refresh.length).toBeGreaterThan(30);
-    expect(res.body).toEqual({ accessToken: access, expiresIn: 900, user: expect.objectContaining({ email: "ada@example.com" }) });
+    expect(res.body).toEqual({ accessToken: expect.any(String), expiresIn: 900, user: expect.objectContaining({ email: "ada@example.com" }) });
+    expect(res.body.accessToken.split(".")).toHaveLength(3); // a JWT
     expect(res.body.refreshToken).toBeUndefined();
     expect(JSON.stringify(res.body)).not.toContain(refresh);
+  });
+
+  it("never puts the access token in a cookie", async () => {
+    const h = createHarness({ config: cookieConfig });
+    const { res } = await browserSignIn(h);
+    expect(setCookies(res)).toHaveLength(1);
+    expect(find(res, "access_token")).toBeUndefined();
+    expect(setCookies(res).join("\n")).not.toContain(res.body.accessToken);
   });
 
   it("sets the cookie attributes the site and the proxy rely on", async () => {
     const h = createHarness({ config: cookieConfig });
     const { res } = await browserSignIn(h);
-    for (const name of ["access_token", "refresh_token"]) {
-      const line = find(res, name);
-      expect(line, name).toMatch(/HttpOnly/i);
-      expect(attr(line, "Path")).toBe("Path=/");
-      expect(attr(line, "Domain")).toBe("Domain=example.com");
-      expect(attr(line, "SameSite")).toBe("SameSite=Lax");
-    }
-    expect(attr(find(res, "access_token"), "Max-Age")).toBe("Max-Age=900");
-    expect(attr(find(res, "refresh_token"), "Max-Age")).toBe(`Max-Age=${30 * 24 * 60 * 60}`);
+    const line = find(res, "refresh_token");
+    expect(line).toMatch(/HttpOnly/i);
+    expect(attr(line, "Path")).toBe("Path=/");
+    expect(attr(line, "Domain")).toBe("Domain=example.com");
+    expect(attr(line, "SameSite")).toBe("SameSite=Lax");
+    expect(attr(line, "Max-Age")).toBe(`Max-Age=${30 * 24 * 60 * 60}`);
   });
 
-  it("marks the cookies Secure in production and not on a plain-http development server", async () => {
+  it("marks the cookie Secure in production and not on a plain-http development server", async () => {
     const dev = await browserSignIn(createHarness({ config: cookieConfig }));
-    expect(find(dev.res, "access_token")).not.toMatch(/Secure/i);
+    expect(find(dev.res, "refresh_token")).not.toMatch(/Secure/i);
 
     const secure = createHarness({ config: { ...cookieConfig, COOKIE_SECURE: "true" } });
     const prod = await browserSignIn(secure);
-    expect(find(prod.res, "access_token")).toMatch(/; Secure/i);
     expect(find(prod.res, "refresh_token")).toMatch(/; Secure/i);
   });
 
-  it("leaves out Domain when none is configured, so they belong to the API's own host", async () => {
+  it("leaves out Domain when none is configured, so it belongs to the API's own host", async () => {
     const { res } = await browserSignIn(createHarness({ config: { CORS_ORIGINS: ORIGIN } }));
-    expect(find(res, "access_token")).not.toMatch(/Domain=/i);
+    expect(find(res, "refresh_token")).not.toMatch(/Domain=/i);
   });
 
   it("also works for Google sign-in", async () => {
     const h = createHarness({ config: cookieConfig });
     const res = await request(h.app).post("/v1/auth/google").send({ credential: "google-ada" }).expect(200);
-    expect(find(res, "access_token")).toBeDefined();
-    expect(res.body.accessToken).toBe(valueOf(find(res, "access_token")));
+    expect(find(res, "refresh_token")).toBeDefined();
+    expect(find(res, "access_token")).toBeUndefined();
+    expect(res.body.accessToken).toEqual(expect.any(String));
     expect(res.body.refreshToken).toBeUndefined();
   });
 
@@ -83,70 +87,59 @@ describe("signing in from a browser", () => {
   });
 });
 
-describe("using the access cookie", () => {
-  it("authenticates a request that has no Authorization header", async () => {
+describe("using the access token", () => {
+  it("is only accepted as a bearer token, never from a cookie", async () => {
     const h = createHarness({ config: cookieConfig });
-    const { cookie } = await browserSignIn(h);
-    const me = await request(h.app).get("/v1/me").set("Cookie", cookie).expect(200);
-    expect(me.body.email).toBe("ada@example.com");
+    const { res, cookie } = await browserSignIn(h);
+    await request(h.app).get("/v1/me").set("Authorization", `Bearer ${res.body.accessToken}`).expect(200);
+    await request(h.app).get("/v1/me").set("Cookie", `access_token=${res.body.accessToken}; ${cookie}`).expect(401);
+    await request(h.app).get("/v1/me").set("Cookie", cookie).expect(401);
   });
 
-  it("works for a whole chat, including the streamed answer", async () => {
+  it("answers 401 for a forged or missing token", async () => {
     const h = createHarness({ config: cookieConfig });
-    const { cookie } = await browserSignIn(h);
-    const [chat] = (await request(h.app).get("/v1/chats").set("Cookie", cookie).expect(200)).body;
-    const { events } = await sendMessage(
-      h,
-      { auth: { Cookie: cookie } } as never,
-      chat.id,
-      { message: { parts: [{ text: "hi" }] } },
-    );
-    expect(events.at(-1)).toEqual({ type: "done" });
-  });
-
-  it("answers 401 for a forged or expired access cookie", async () => {
-    const h = createHarness({ config: cookieConfig });
-    await request(h.app).get("/v1/me").set("Cookie", "access_token=forged.token.value").expect(401);
-    await request(h.app).get("/v1/me").set("Cookie", "access_token=").expect(401);
+    await request(h.app).get("/v1/me").set("Authorization", "Bearer forged.token.value").expect(401);
+    await request(h.app).get("/v1/me").set("Authorization", "Bearer ").expect(401);
     await request(h.app).get("/v1/me").expect(401);
   });
 
-  it("does not let a cookie rescue a bad bearer header", async () => {
+  it("does not take a bad header for a good one", async () => {
     const h = createHarness({ config: cookieConfig });
-    const { cookie } = await browserSignIn(h);
-    await request(h.app).get("/v1/me").set("Authorization", "Bearer forged").set("Cookie", cookie).expect(401);
-    await request(h.app).get("/v1/me").set("Authorization", "Basic abc").set("Cookie", cookie).expect(401);
+    const { res } = await browserSignIn(h);
+    await request(h.app).get("/v1/me").set("Authorization", "Basic abc").expect(401);
+    await request(h.app).get("/v1/me").set("Authorization", res.body.accessToken).expect(401);
   });
 
   it("does not take a refresh token as an access token", async () => {
     const h = createHarness({ config: cookieConfig });
     const { refresh } = await browserSignIn(h);
-    await request(h.app).get("/v1/me").set("Cookie", `access_token=${refresh}`).expect(401);
+    await request(h.app).get("/v1/me").set("Authorization", `Bearer ${refresh}`).expect(401);
+  });
+
+  it("works for a whole chat, including the streamed answer", async () => {
+    const h = createHarness({ config: cookieConfig });
+    const { res } = await browserSignIn(h);
+    const auth = { Authorization: `Bearer ${res.body.accessToken}` };
+    const [chat] = (await request(h.app).get("/v1/chats").set(auth).expect(200)).body;
+    const { events } = await sendMessage(h, { auth } as never, chat.id, { message: { parts: [{ text: "hi" }] } });
+    expect(events.at(-1)).toEqual({ type: "done" });
   });
 });
 
 describe("refreshing with the cookie, no body", () => {
-  it("renews both cookies from the refresh cookie alone", async () => {
+  it("renews the session from the refresh cookie alone, with a new access token in the body", async () => {
     const h = createHarness({ config: cookieConfig });
     const first = await browserSignIn(h);
 
     const res = await request(h.app).post("/v1/auth/refresh").set("Origin", ORIGIN).set("Cookie", first.cookie).expect(200);
 
-    const access = valueOf(find(res, "access_token"));
     const refresh = valueOf(find(res, "refresh_token"));
-    expect(access.split(".")).toHaveLength(3); // (it may equal the old one: same claims in the same second)
     expect(refresh).not.toBe(first.refresh);
-    expect(res.body).toEqual({ accessToken: access, expiresIn: 900, user: expect.objectContaining({ email: "ada@example.com" }) });
+    expect(find(res, "access_token")).toBeUndefined();
+    expect(res.body).toEqual({ accessToken: expect.any(String), expiresIn: 900, user: expect.objectContaining({ email: "ada@example.com" }) });
     expect(res.body.refreshToken).toBeUndefined();
-    await request(h.app).get("/v1/me").set("Cookie", `access_token=${access}`).expect(200);
-    // The same token works as a bearer token, which is how the page uses it.
+    // The access token is a bearer token, which is how the page uses it.
     await request(h.app).get("/v1/me").set("Authorization", `Bearer ${res.body.accessToken}`).expect(200);
-  });
-
-  it("needs only the refresh cookie, not the access cookie (it has expired by then)", async () => {
-    const h = createHarness({ config: cookieConfig });
-    const first = await browserSignIn(h);
-    await request(h.app).post("/v1/auth/refresh").set("Cookie", `refresh_token=${first.refresh}`).expect(200);
   });
 
   it("slides the refresh cookie's life forward", async () => {
@@ -189,20 +182,15 @@ describe("refreshing with the cookie, no body", () => {
     }
   });
 
-  it("clears the cookies when the refresh token is unknown, so the proxy stops seeing a session", async () => {
+  it("clears the cookie when the refresh token is unknown, so the proxy stops seeing a session", async () => {
     const h = createHarness({ config: cookieConfig });
-    const res = await request(h.app)
-      .post("/v1/auth/refresh")
-      .set("Cookie", `refresh_token=${"a".repeat(43)}; access_token=stale`)
-      .expect(401);
+    const res = await request(h.app).post("/v1/auth/refresh").set("Cookie", `refresh_token=${"a".repeat(43)}`).expect(401);
     expect(res.body.code).toBe("invalid_refresh_token");
-    for (const name of ["access_token", "refresh_token"]) {
-      const line = find(res, name);
-      expect(line, name).toBeDefined();
-      expect(valueOf(line)).toBe("");
-      expect(attr(line, "Max-Age")).toBe("Max-Age=0");
-      expect(attr(line, "Domain")).toBe("Domain=example.com"); // must match, or the browser keeps the old one
-    }
+    const line = find(res, "refresh_token");
+    expect(line).toBeDefined();
+    expect(valueOf(line)).toBe("");
+    expect(attr(line, "Max-Age")).toBe("Max-Age=0");
+    expect(attr(line, "Domain")).toBe("Domain=example.com"); // must match, or the browser keeps the old one
   });
 
   it("answers 401 and clears the cookies when there is no refresh cookie at all", async () => {
@@ -240,11 +228,10 @@ describe("refreshing with the cookie, no body", () => {
 });
 
 describe("signing out", () => {
-  it("ends the session from the cookie alone and clears both cookies", async () => {
+  it("ends the session from the cookie alone and clears the cookie", async () => {
     const h = createHarness({ config: cookieConfig });
     const s = await browserSignIn(h);
     const res = await request(h.app).post("/v1/auth/logout").set("Origin", ORIGIN).set("Cookie", s.cookie).expect(204);
-    expect(find(res, "access_token")).toMatch(/Max-Age=0/);
     expect(find(res, "refresh_token")).toMatch(/Max-Age=0/);
     // The session is really gone on the server, not just forgotten by the browser.
     await request(h.app).post("/v1/auth/refresh").set("Cookie", `refresh_token=${s.refresh}`).expect(401);
@@ -260,8 +247,13 @@ describe("signing out", () => {
     const h = createHarness({ config: cookieConfig });
     const laptop = await browserSignIn(h);
     const phone = await browserSignIn(h);
-    const res = await request(h.app).post("/v1/auth/logout-all").set("Origin", ORIGIN).set("Cookie", laptop.cookie).expect(204);
-    expect(find(res, "access_token")).toMatch(/Max-Age=0/);
+    const res = await request(h.app)
+      .post("/v1/auth/logout-all")
+      .set("Origin", ORIGIN)
+      .set("Authorization", `Bearer ${laptop.res.body.accessToken}`)
+      .set("Cookie", laptop.cookie)
+      .expect(204);
+    expect(find(res, "refresh_token")).toMatch(/Max-Age=0/);
     await request(h.app).post("/v1/auth/refresh").set("Cookie", `refresh_token=${phone.refresh}`).expect(401);
   });
 });
@@ -282,14 +274,19 @@ describe("requests from other websites", () => {
       expect(res.body.code).toBe("bad_origin");
     }
     // Nothing happened: the session still works.
-    await request(h.app).get("/v1/me").set("Cookie", s.cookie).expect(200);
+    await request(h.app).get("/v1/me").set("Authorization", `Bearer ${s.res.body.accessToken}`).expect(200);
     await request(h.app).post("/v1/auth/refresh").set("Cookie", s.cookie).expect(200);
   });
 
   it("lets reads through (they change nothing, and CORS hides the answer)", async () => {
     const h = createHarness({ config: cookieConfig });
     const s = await browserSignIn(h);
-    await request(h.app).get("/v1/me").set("Origin", "https://evil.example.net").set("Cookie", s.cookie).expect(200);
+    await request(h.app)
+      .get("/v1/me")
+      .set("Origin", "https://evil.example.net")
+      .set("Authorization", `Bearer ${s.res.body.accessToken}`)
+      .set("Cookie", s.cookie)
+      .expect(200);
   });
 
   it("lets a request without an Origin through: it is not from a web page", async () => {
@@ -307,7 +304,13 @@ describe("requests from other websites", () => {
   it("accepts the allowed origin", async () => {
     const h = createHarness({ config: cookieConfig });
     const s = await browserSignIn(h);
-    await request(h.app).patch("/v1/me").set("Origin", ORIGIN).set("Cookie", s.cookie).send({ name: "Ada L." }).expect(200);
+    await request(h.app)
+      .patch("/v1/me")
+      .set("Origin", ORIGIN)
+      .set("Authorization", `Bearer ${s.res.body.accessToken}`)
+      .set("Cookie", s.cookie)
+      .send({ name: "Ada L." })
+      .expect(200);
   });
 });
 

@@ -55,9 +55,9 @@ export function authRoutes({ auth, tokens, users, cookies, refreshTtlSeconds, ra
       refreshToken: result.refreshToken,
       refreshMaxAgeSeconds: refreshTtlSeconds,
     });
-    // The page keeps the access token in memory, so it gets a copy. The refresh token is
+    // The page keeps the access token in memory and never in a cookie. The refresh token is
     // only ever in its cookie, which scripts cannot read.
-    res.json({ accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user, refreshToken: result.refreshToken });
+    res.json({ accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user });
   }
 
   router.post("/google", async (req, res) => {
