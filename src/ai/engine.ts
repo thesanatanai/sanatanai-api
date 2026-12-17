@@ -48,11 +48,25 @@ export async function runChat(params: RunChatParams): Promise<void> {
   const working = [...params.history];
   let visible = "";
 
+  // Where the time goes, logged once per answer. Thoughts are not streamed, so
+  // `firstTextMs` is the wait the user feels: model thinking plus every tool round.
+  const startedAt = performance.now();
+  const ms = () => Math.round(performance.now() - startedAt);
+  let firstTextMs: number | undefined;
+  let toolMs = 0;
+  let steps = 0;
+  const report = (outcome: string) =>
+    logger.info(
+      { outcome, steps, firstTextMs, toolMs, totalMs: ms(), model: params.model, thinking: params.thinkingLevel },
+      "chat timing",
+    );
+
   const finish = () =>
     params.save(visible ? [...saved, { role: "model", parts: [{ text: visible }] }] : saved);
 
   try {
     for (let step = 0; ; step++) {
+      steps = step + 1;
       const stream = await gemini.models.generateContentStream({
         model: params.model,
         contents: working,
@@ -73,6 +87,7 @@ export async function runChat(params: RunChatParams): Promise<void> {
         // The client only gets the answer text: no tool calls, no thoughts.
         for (const part of parts) {
           if (part.text && !part.thought && !part.functionCall) {
+            firstTextMs ??= ms();
             visible += part.text;
             emit({ type: "text", text: part.text });
           }
@@ -89,17 +104,21 @@ export async function runChat(params: RunChatParams): Promise<void> {
       }
 
       // Give Gemini its own turn (with the functionCall parts), then the answers.
+      const toolStart = performance.now();
       const responses = await tools.run(calls, userId);
+      toolMs += Math.round(performance.now() - toolStart);
       working.push({ role: "model", parts: mergeParts(modelParts) }, { role: "user", parts: responses });
     }
 
     await finish();
+    report(visible ? "done" : "no_answer");
     if (visible) emit({ type: "done" });
     else {
       // Blocked or empty: nothing the user can read. Say so instead of ending silently.
       emit({ type: "error", code: "no_answer", message: "The model did not return an answer. Please try rephrasing." });
     }
   } catch (err) {
+    report(signal.aborted ? "aborted" : "failed");
     if (signal.aborted) {
       // The client left. Keep what they already saw so the history stays whole.
       if (visible) await finish().catch((e: unknown) => logger.error({ err: e }, "could not save partial reply"));

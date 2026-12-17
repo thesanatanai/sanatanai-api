@@ -116,7 +116,7 @@ describe("Tavily tools", () => {
       answer: "A summary",
       results: [{ title: "T", url: "https://e.com", content: "C", publishedDate: "2026-01-01" }],
     });
-    expect(tavilySearch).toHaveBeenCalledWith("gita", { includeAnswer: "basic", searchDepth: "basic", maxResults: 10 });
+    expect(tavilySearch).toHaveBeenCalledWith("gita", { includeAnswer: "basic", searchDepth: "basic", maxResults: 5 });
   });
 
   it("turns a search failure into an error the model can read", async () => {
@@ -140,7 +140,7 @@ describe("Tavily tools", () => {
       failed: unknown[];
     };
     expect(result.results[0]).toMatchObject({ truncated: true });
-    expect(result.results[0]!.content).toHaveLength(20_000);
+    expect(result.results[0]!.content).toHaveLength(12_000);
     expect(result.results[1]).toMatchObject({ content: "tiny", truncated: false });
     expect(result.results[2]).toMatchObject({ content: "", truncated: false });
     expect(result.failed).toHaveLength(1);

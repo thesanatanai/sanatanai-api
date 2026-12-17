@@ -6,7 +6,9 @@ import { z } from "zod";
 import { MEMORY_MAX_CHARS, MEMORY_MAX_COUNT } from "../lib/schemas.js";
 import type { UserStore } from "../stores/types.js";
 
-const TAVILY = { depth: "basic", maxResults: 10, maxChars: 20_000 } as const;
+// Every result is re-read (and re-thought) by the model on the next step, so
+// fewer and shorter results mean a faster answer, not just a cheaper one.
+const TAVILY = { depth: "basic", maxResults: 5, maxChars: 12_000, snippetChars: 1_200 } as const;
 
 // Every tool returns a plain object (Gemini needs an object as the response)
 // and never throws: failures come back as { error } so the model can recover.
@@ -33,7 +35,7 @@ export function createTavilyTools(apiKey: string, logger: Logger): WebTools {
           results: res.results.map(({ title, url, content, publishedDate }) => ({
             title,
             url,
-            content,
+            content: content.slice(0, TAVILY.snippetChars),
             publishedDate,
           })),
         };

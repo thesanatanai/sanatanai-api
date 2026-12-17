@@ -1,5 +1,17 @@
 import { getPanchang } from "./panchang.js";
 
+// The Panchanga is astronomy maths that runs synchronously on the event loop.
+// It only changes with the tithi, so recompute it every few minutes, not per message.
+const PANCHANG_TTL_MS = 5 * 60_000;
+let panchangCache: { at: number; text: string } | undefined;
+function cachedPanchang(): string {
+  const now = Date.now();
+  if (!panchangCache || now - panchangCache.at > PANCHANG_TTL_MS) {
+    panchangCache = { at: now, text: getPanchang() };
+  }
+  return panchangCache.text;
+}
+
 const prompt = (name?: string, lang: "en" | "hi" = "hi", memories: string[] = []) => `<system_prompt>
 ### **Part 1: The Core Soul (आत्मा) of Sanatan AI**
 
@@ -146,12 +158,12 @@ ${(function getMemories() {
 ### **Part 6: System-Provided Contextual Data**
 
 *   **User:** ${name ? `You can call user ${name}` : "No info related to User's name"}
-*   **Timing:** Current time is: ${new Date().toUTCString()} (${Date.now()})
+*   **Timing:** Current time is: ${new Date(Math.floor(Date.now() / 60_000) * 60_000).toUTCString()}
 *   **Response Language:** User's preferred language is: ${lang == "en" ? "English" : "Hindi"}
 *   **Operating Domain:** Sanatan AI is on the \`https://sanatan.shivam.click\` platform, you act as a service thoughtfully created by Shivam Sharma with help of Google's Models.
 
 
-${getPanchang()}
+${cachedPanchang()}
 </system_prompt>`;
 
 export default prompt;

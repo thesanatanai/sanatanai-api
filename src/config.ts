@@ -48,6 +48,13 @@ const envSchema = z
     CHAT_MODEL: z.string().min(1).default("gemini-3.6-flash"),
     TITLE_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
     ENHANCE_MODEL: z.string().min(1).default("gemini-3.1-flash-lite"),
+    /**
+     * How hard the chat model thinks when the client does not ask for a level.
+     * Thoughts are not streamed, so every bit of thinking is silent waiting
+     * before the first letter. Leaving this to the model's default (high on
+     * Gemini 3) is what made chat replies take minutes to start.
+     */
+    CHAT_THINKING: z.enum(["minimal", "low", "medium", "high"]).default("low"),
     MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(50).default(8),
 
     /** Requests per IP per 15 minutes on /v1/auth. 0 turns the limit off. */
