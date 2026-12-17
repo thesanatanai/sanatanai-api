@@ -55,9 +55,23 @@ export async function runChat(params: RunChatParams): Promise<void> {
   let firstTextMs: number | undefined;
   let toolMs = 0;
   let steps = 0;
+  // Token counts from Gemini, summed over steps. A large `thoughts` means the wait
+  // was thinking; a small one with a long wait means Gemini itself was slow to start.
+  const usage = { prompt: 0, cached: 0, thoughts: 0, output: 0 };
+  let firstChunkMs: number | undefined;
   const report = (outcome: string) =>
     logger.info(
-      { outcome, steps, firstTextMs, toolMs, totalMs: ms(), model: params.model, thinking: params.thinkingLevel },
+      {
+        outcome,
+        steps,
+        firstChunkMs,
+        firstTextMs,
+        toolMs,
+        totalMs: ms(),
+        model: params.model,
+        thinking: params.thinkingLevel,
+        usage,
+      },
       "chat timing",
     );
 
@@ -81,7 +95,19 @@ export async function runChat(params: RunChatParams): Promise<void> {
       // Exactly what the model returned in this step, in order. Gemini 3 needs
       // its functionCall parts (with thoughtSignature) replayed.
       const modelParts: Part[] = [];
+      let stepUsage = { prompt: 0, cached: 0, thoughts: 0, output: 0 };
       for await (const chunk of stream) {
+        firstChunkMs ??= ms();
+        const u = chunk.usageMetadata;
+        if (u) {
+          // Each chunk repeats running totals, so keep this step's latest values.
+          stepUsage = {
+            prompt: u.promptTokenCount ?? 0,
+            cached: u.cachedContentTokenCount ?? 0,
+            thoughts: u.thoughtsTokenCount ?? 0,
+            output: u.candidatesTokenCount ?? 0,
+          };
+        }
         const parts = chunk.candidates?.[0]?.content?.parts ?? [];
         modelParts.push(...parts);
         // The client only gets the answer text: no tool calls, no thoughts.
@@ -93,6 +119,11 @@ export async function runChat(params: RunChatParams): Promise<void> {
           }
         }
       }
+
+      usage.prompt += stepUsage.prompt;
+      usage.cached += stepUsage.cached;
+      usage.thoughts += stepUsage.thoughts;
+      usage.output += stepUsage.output;
 
       const calls = modelParts.flatMap((part) => (part.functionCall ? [part.functionCall] : []));
       if (!calls.length) break; // the final answer
