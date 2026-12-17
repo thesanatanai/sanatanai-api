@@ -77,7 +77,14 @@ describe("POST /v1/chats/:id/messages", () => {
       expect(sent.model).toBe("gemini-test-model");
       expect(String(sent.config?.systemInstruction)).toContain("Ada");
       expect(String(sent.config?.systemInstruction)).toContain("prefers Hindi sweets");
-      expect(sent.config?.thinkingConfig).toBeUndefined();
+      // Client-sent settings are ignored; the server's own fast default applies.
+      expect(sent.config?.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
+    });
+
+    it("uses the configured default thinking level when the client does not ask", async () => {
+      const { h, s, chat } = await setup([[[{ text: "ok" }]]], { CHAT_THINKING: "minimal" });
+      await sendMessage(h, s, chat, hi());
+      expect(h.ai.calls[0]!.config?.thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
     });
 
     it("passes the thinking level through when asked", async () => {

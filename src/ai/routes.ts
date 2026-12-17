@@ -19,6 +19,7 @@ import { enhancePrompt, namePrompt, systemPrompt } from "./prompts.js";
 import type { ServerTools } from "./tools.js";
 
 const THINKING = {
+  minimal: ThinkingLevel.MINIMAL,
   low: ThinkingLevel.LOW,
   medium: ThinkingLevel.MEDIUM,
   high: ThinkingLevel.HIGH,
@@ -100,7 +101,8 @@ export function aiRoutes(deps: AiRoutesDeps) {
         model: config.CHAT_MODEL,
         systemPrompt: systemPrompt(user.name, user.preferredLocale, user.memories),
         history,
-        thinkingLevel: thinking ? THINKING[thinking] : undefined,
+        // The client's choice wins; otherwise a fast default, never the model's own.
+        thinkingLevel: THINKING[thinking ?? config.CHAT_THINKING],
         maxToolSteps: config.MAX_TOOL_CALLS,
         signal: abort.signal,
         emit: (event) => {

@@ -75,6 +75,7 @@ The server refuses to start, and lists every problem at once, when the configura
 | `GOOGLE_CLIENT_ID` | | The OAuth web client id that Google ID tokens must be issued for |
 | `GENAI`, `TAVILY_API` | | Gemini and Tavily keys |
 | `CHAT_MODEL`, `TITLE_MODEL`, `ENHANCE_MODEL` | see `.env.example` | Models. The client cannot choose one |
+| `CHAT_THINKING` | `low` | Default thinking level for chat (`minimal`, `low`, `medium`, `high`). Higher means a longer silent wait before the first letter; a client-sent level wins |
 | `MAX_TOOL_CALLS` | `8` | Most chained tool calls for one message |
 | `RATE_LIMIT_AUTH` | `40` | Requests per IP per 15 minutes on `/v1/auth`. `0` = off |
 | `RATE_LIMIT_CHAT` | `20` | AI requests per user per minute (messages, titles and enhance share it). `0` = off |
