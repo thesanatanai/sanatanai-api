@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { z } from "zod";
 import { currentUser, requireAuth } from "../auth/middleware.js";
 import type { TokenKit } from "../auth/tokens.js";
@@ -7,7 +7,7 @@ import { messageSchema } from "../lib/messageSchemas.js";
 import { chatIdSchema } from "../lib/schemas.js";
 import type { ChatStore, UserStore } from "../stores/types.js";
 import type { ChatPatch } from "../types.js";
-import { assertStorable, chatFileSchema, toChatFile } from "./transfer.js";
+import { assertStorable, chatFileSchema, packChatFile, toChatFile, unpackChatFile } from "./transfer.js";
 
 const patchBody = z
   .object({
@@ -18,7 +18,7 @@ const patchBody = z
   .strict();
 
 /** Mounted at /v1/chats. The streaming and title routes are added by the AI module. */
-export function chatRoutes(deps: { tokens: TokenKit; users: UserStore; chats: ChatStore }) {
+export function chatRoutes(deps: { tokens: TokenKit; users: UserStore; chats: ChatStore; bodyLimit: string }) {
   const { tokens, users, chats } = deps;
   const router = Router();
   router.use(requireAuth(tokens, users));
@@ -40,8 +40,10 @@ export function chatRoutes(deps: { tokens: TokenKit; users: UserStore; chats: Ch
   });
 
   // Always a new chat: an import never changes one that exists.
-  router.post("/import", async (req, res) => {
-    const file = chatFileSchema.parse(req.body);
+  // The body is the file itself. The app's JSON parser leaves it alone unless it says it is JSON.
+  const fileBody = express.raw({ type: () => true, limit: deps.bodyLimit });
+  router.post("/import", fileBody, async (req, res) => {
+    const file = chatFileSchema.parse(await unpackChatFile(req.body));
     assertStorable(file.messages);
     const chat = await chats.create(currentUser(req).id, file.title || undefined, file.messages);
     res.status(201).json(chat);
@@ -52,7 +54,9 @@ export function chatRoutes(deps: { tokens: TokenKit; users: UserStore; chats: Ch
     const chatId = chatIdSchema.parse(req.params["chatId"]);
     const chat = await chats.get(currentUser(req).id, chatId);
     if (!chat) throw notFound("Chat not found");
-    res.json(toChatFile(chat));
+    // Built first: a type set before a failure would stick to the error's JSON.
+    const file = await packChatFile(toChatFile(chat));
+    res.type("application/zip").send(file);
   });
 
   router.get("/:chatId", async (req, res) => {

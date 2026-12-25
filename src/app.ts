@@ -117,7 +117,7 @@ export function createApp(deps: AppDeps): Express {
   v1.use("/me", userRoutes({ tokens, users: stores.users }));
   // The AI router goes first: it handles /:chatId/messages and /:chatId/title.
   v1.use("/chats", ai.chats);
-  v1.use("/chats", chatRoutes({ tokens, users: stores.users, chats: stores.chats }));
+  v1.use("/chats", chatRoutes({ tokens, users: stores.users, chats: stores.chats, bodyLimit: config.BODY_LIMIT }));
   v1.use("/enhance", ai.enhance);
   app.use("/v1", v1);
 
