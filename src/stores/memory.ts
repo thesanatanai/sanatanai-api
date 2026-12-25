@@ -88,8 +88,8 @@ export function createMemoryStores(): Stores {
       const { userId: _owner, ...rest } = clone(chat);
       return rest;
     },
-    async create(userId, title = "New Chat") {
-      const chat = { id: randomUUID(), userId, title, timestamp: Date.now(), messages: [] };
+    async create(userId, title = "New Chat", messages = []) {
+      const chat = { id: randomUUID(), userId, title, timestamp: Date.now(), messages: clone(messages) };
       chats.set(chat.id, chat);
       return summary(chat);
     },

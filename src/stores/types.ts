@@ -1,4 +1,4 @@
-import type { Chat, ChatPatch, ChatSummary, NewUser, User, UserPatch } from "../types.js";
+import type { Chat, ChatPatch, ChatSummary, Message, NewUser, User, UserPatch } from "../types.js";
 
 export interface UserStore {
   findById(id: string): Promise<User | null>;
@@ -15,7 +15,8 @@ export interface ChatStore {
   /** Newest first. Never includes messages. */
   list(userId: string): Promise<ChatSummary[]>;
   get(userId: string, chatId: string): Promise<Chat | null>;
-  create(userId: string, title?: string): Promise<ChatSummary>;
+  /** Empty unless `messages` is given, as an import does. */
+  create(userId: string, title?: string, messages?: Message[]): Promise<ChatSummary>;
   /** A chat with no messages yet, so "new chat" can reuse it. */
   findEmpty(userId: string): Promise<ChatSummary | null>;
   update(userId: string, chatId: string, patch: ChatPatch): Promise<boolean>;

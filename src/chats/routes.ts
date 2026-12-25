@@ -7,6 +7,7 @@ import { messageSchema } from "../lib/messageSchemas.js";
 import { chatIdSchema } from "../lib/schemas.js";
 import type { ChatStore, UserStore } from "../stores/types.js";
 import type { ChatPatch } from "../types.js";
+import { assertStorable, chatFileSchema, toChatFile } from "./transfer.js";
 
 const patchBody = z
   .object({
@@ -36,6 +37,22 @@ export function chatRoutes(deps: { tokens: TokenKit; users: UserStore; chats: Ch
     const userId = currentUser(req).id;
     const chat = (await chats.findEmpty(userId)) ?? (await chats.create(userId));
     res.status(200).json({ id: chat.id });
+  });
+
+  // Always a new chat: an import never changes one that exists.
+  router.post("/import", async (req, res) => {
+    const file = chatFileSchema.parse(req.body);
+    assertStorable(file.messages);
+    const chat = await chats.create(currentUser(req).id, file.title || undefined, file.messages);
+    res.status(201).json(chat);
+  });
+
+  // The chat as a file to keep. Unlike opening it, this leaves its place in the list alone.
+  router.get("/:chatId/export", async (req, res) => {
+    const chatId = chatIdSchema.parse(req.params["chatId"]);
+    const chat = await chats.get(currentUser(req).id, chatId);
+    if (!chat) throw notFound("Chat not found");
+    res.json(toChatFile(chat));
   });
 
   router.get("/:chatId", async (req, res) => {

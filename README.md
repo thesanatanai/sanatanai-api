@@ -127,10 +127,31 @@ Email codes are six digits, valid ten minutes, one per two minutes. Five wrong t
 | `GET /chats/:id` | `{ id, title, timestamp, messages }`. Opening a chat moves it to the top of the list |
 | `PATCH /chats/:id` | `{ title?, timestamp?, messages? }` |
 | `DELETE /chats/:id` | `204` |
+| `GET /chats/:id/export` | The chat as a [chat file](#chat-files). An empty chat is `400 empty_chat` |
+| `POST /chats/import` | Body: a chat file. Makes a **new** chat and answers `201 { id, title, timestamp }` |
 | `POST /chats/:id/title` | `{ message }` → `{ title }` |
 | `POST /enhance` | `{ message }` → `{ message }` (a better-worded prompt) |
 
 A chat that is not the caller's is `404`, the same as one that does not exist.
+
+### Chat files
+
+What "Export chat" saves and "Import chat" reads. The clients only move the file, so a chat exported from one can be imported in any other, by any account.
+
+```json
+{
+  "format": "sanatan-ai-chat",
+  "version": 1,
+  "exportedAt": "2026-12-25T06:00:00.000Z",
+  "title": "About Arjuna",
+  "messages": [
+    { "role": "user", "parts": [{ "text": "Who is Arjuna?" }] },
+    { "role": "model", "parts": [{ "text": "Arjuna is a Pandava prince." }] }
+  ]
+}
+```
+
+Attachments are included, as `inlineData` parts. A file that is not a chat file is `400`. A chat too large to store (15 MB) is `413 chat_too_large`; a file over `BODY_LIMIT` is `413` too.
 
 ### Sending a message
 

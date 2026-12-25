@@ -203,8 +203,8 @@ export async function createMongoStores(uri: string): Promise<Stores> {
       };
       return chat;
     },
-    async create(userId, title = "New Chat") {
-      const created = await Chats.create({ id: userId, chatId: randomUUID(), title, messages: [] });
+    async create(userId, title = "New Chat", messages = []) {
+      const created = await Chats.create({ id: userId, chatId: randomUUID(), title, messages });
       return summary(created);
     },
     async findEmpty(userId) {

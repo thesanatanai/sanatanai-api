@@ -136,6 +136,17 @@ function contract(name: string, open: () => Promise<Stores>, skip = false) {
         });
       });
 
+      it("creates a chat that already has messages", async () => {
+        const user = await newUser();
+        const messages = [
+          { role: "user" as const, parts: [{ inlineData: { data: "QUJD", mimeType: "image/png" } }] },
+          { role: "model" as const, parts: [{ text: "a cat" }] },
+        ];
+        const created = await stores.chats.create(user.id, "Imported", messages);
+        expect(await stores.chats.get(user.id, created.id)).toMatchObject({ title: "Imported", messages });
+        expect(await stores.chats.findEmpty(user.id)).toBeNull();
+      });
+
       it("lists newest first, without messages", async () => {
         const user = await newUser();
         const a = await stores.chats.create(user.id, "A");
