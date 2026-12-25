@@ -28,6 +28,8 @@ const THINKING = {
 const sendBody = z.object({
   message: newMessageSchema,
   thinking: z.enum(["low", "medium", "high"]).optional(),
+  /** The user's custom instruction. Kept by the client, never stored here. */
+  persona: z.string().trim().max(2000).optional(),
 });
 const titleBody = z.object({ message: z.string().trim().min(1).max(4000) });
 const enhanceBody = z.object({ message: z.string().trim().min(1).max(4000) });
@@ -69,7 +71,7 @@ export function aiRoutes(deps: AiRoutesDeps) {
   chatsRouter.post("/:chatId/messages", auth, perUser, async (req, res) => {
     const user = currentUser(req);
     const chatId = chatIdSchema.parse(req.params["chatId"]);
-    const { message, thinking } = sendBody.parse(req.body);
+    const { message, thinking, persona } = sendBody.parse(req.body);
 
     const chat = await chats.get(user.id, chatId);
     if (!chat) throw notFound("Chat not found");
@@ -99,7 +101,7 @@ export function aiRoutes(deps: AiRoutesDeps) {
         tools,
         userId: user.id,
         model: config.CHAT_MODEL,
-        systemPrompt: systemPrompt(user.name, user.preferredLocale, user.memories),
+        systemPrompt: systemPrompt(user.name, user.preferredLocale, user.memories, persona),
         history,
         // The client's choice wins; otherwise a fast default, never the model's own.
         thinkingLevel: THINKING[thinking ?? config.CHAT_THINKING],

@@ -81,6 +81,13 @@ describe("POST /v1/chats/:id/messages", () => {
       expect(sent.config?.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
     });
 
+    it("adds the custom persona to the system prompt without saving it", async () => {
+      const { h, s, chat } = await setup([[[{ text: "ok" }]]]);
+      await sendMessage(h, s, chat, { ...hi(), persona: "Answer like a strict teacher" });
+      expect(String(h.ai.calls[0]!.config?.systemInstruction)).toContain("Answer like a strict teacher");
+      expect(JSON.stringify(await saved(h, s, chat))).not.toContain("strict teacher");
+    });
+
     it("uses the configured default thinking level when the client does not ask", async () => {
       const { h, s, chat } = await setup([[[{ text: "ok" }]]], { CHAT_THINKING: "minimal" });
       await sendMessage(h, s, chat, hi());

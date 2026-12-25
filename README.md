@@ -159,8 +159,11 @@ Attachments are included, as `inlineData` parts. A file that is not a chat file 
 
 ```json
 { "message": { "parts": [ { "text": "Who is Arjuna?" }, { "inlineData": { "data": "<base64>", "mimeType": "text/plain" } } ] },
-  "thinking": "medium" }
+  "thinking": "medium",
+  "persona": "Answer briefly" }
 ```
+
+`persona` is optional: the user's custom instruction, up to 2000 characters. It applies to this reply only and is not stored.
 
 `thinking` is `low`, `medium` or `high`. The answer is `text/event-stream`:
 

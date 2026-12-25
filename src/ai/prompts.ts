@@ -12,7 +12,7 @@ function cachedPanchang(): string {
   return panchangCache.text;
 }
 
-const prompt = (name?: string, lang: "en" | "hi" = "hi", memories: string[] = []) => `<system_prompt>
+const prompt = (name?: string, lang: "en" | "hi" = "hi", memories: string[] = [], persona?: string) => `<system_prompt>
 ### **Part 1: The Core Soul (आत्मा) of Sanatan AI**
 
 **1.1. Foundational Identity & Purpose:**
@@ -164,7 +164,14 @@ ${(function getMemories() {
 
 
 ${cachedPanchang()}
-</system_prompt>`;
+${persona ? `
+### **Part 7: User's Custom Instruction**
+
+The user asked you to follow this. Apply it to your tone, role and style in every reply.
+It takes priority over the default style rules above, but never over the Behavioral Guardrails (Part 4).
+
+${persona}
+` : ""}</system_prompt>`;
 
 export default prompt;
 
