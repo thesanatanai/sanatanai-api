@@ -9,6 +9,7 @@ export interface UserStore {
   addMemory(id: string, memory: string, max: number): Promise<"added" | "exists" | "full" | "missing">;
   /** Removes every memory equal to `memory`. Returns whether anything was removed. */
   removeMemory(id: string, memory: string): Promise<boolean>;
+  delete(id: string): Promise<void>;
 }
 
 export interface ChatStore {
@@ -21,6 +22,7 @@ export interface ChatStore {
   findEmpty(userId: string): Promise<ChatSummary | null>;
   update(userId: string, chatId: string, patch: ChatPatch): Promise<boolean>;
   delete(userId: string, chatId: string): Promise<boolean>;
+  deleteAll(userId: string): Promise<void>;
 }
 
 /** One signed-in device. The refresh token itself is never stored, only its hash. */

@@ -63,6 +63,9 @@ export function createMemoryStores(): Stores {
       user.memories = user.memories.filter((saved) => saved !== memory);
       return user.memories.length !== before;
     },
+    async delete(id) {
+      users.delete(id);
+    },
   };
 
   const summary = (chat: Chat): ChatSummary => ({
@@ -109,6 +112,9 @@ export function createMemoryStores(): Stores {
     },
     async delete(userId, chatId) {
       return owned(userId, chatId) ? chats.delete(chatId) : false;
+    },
+    async deleteAll(userId) {
+      for (const [id, chat] of chats) if (chat.userId === userId) chats.delete(id);
     },
   };
 

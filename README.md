@@ -115,6 +115,7 @@ Email codes are six digits, valid ten minutes, one per two minutes. Five wrong t
 | --- | --- |
 | `GET /me` | `{ id, name, email, picture, preferredLocale, memories }` |
 | `PATCH /me` | `{ name?, preferredLocale? }` (`en` or `hi`) |
+| `DELETE /me` | Deletes the account with its chats, memories and sessions. `204` |
 | `GET /me/memories` | `string[]` |
 | `DELETE /me/memories` | JSON body `{ memory }`, removes that one |
 
