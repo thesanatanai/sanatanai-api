@@ -4,7 +4,9 @@ import { currentUser, requireAuth } from "../auth/middleware.js";
 import type { TokenKit } from "../auth/tokens.js";
 import { badRequest, notFound } from "../lib/errors.js";
 import { MEMORY_MAX_COUNT, localeSchema, memorySchema } from "../lib/schemas.js";
-import type { UserStore } from "../stores/types.js";
+import { clearSessionCookies } from "../auth/cookies.js";
+import type { CookieSettings } from "../auth/cookies.js";
+import type { Stores } from "../stores/types.js";
 import { publicUser } from "../types.js";
 
 const patchBody = z
@@ -19,8 +21,9 @@ const patchBody = z
 const deleteMemoryBody = z.object({ memory: z.string().min(1).max(1000) });
 
 /** Mounted at /v1/me. */
-export function userRoutes(deps: { tokens: TokenKit; users: UserStore }) {
-  const { tokens, users } = deps;
+export function userRoutes(deps: { tokens: TokenKit; stores: Stores; cookies: CookieSettings }) {
+  const { tokens, cookies, stores } = deps;
+  const { users, chats, sessions, otps } = stores;
   const router = Router();
   router.use(requireAuth(tokens, users));
 
@@ -33,6 +36,19 @@ export function userRoutes(deps: { tokens: TokenKit; users: UserStore }) {
     const updated = await users.update(currentUser(req).id, patch);
     if (!updated) throw notFound("User not found");
     res.json(publicUser(updated));
+  });
+
+  // Removes the account and its data. The user goes last: if a step fails, the
+  // account is still there to sign in to and try again.
+  router.delete("/", async (req, res) => {
+    const { id, email } = currentUser(req);
+    await chats.deleteAll(id);
+    await otps.delete(email);
+    await otps.resetAttempts(email);
+    await sessions.revokeAllForUser(id);
+    await users.delete(id);
+    clearSessionCookies(res, cookies);
+    res.status(204).end();
   });
 
   router.get("/memories", (req, res) => {

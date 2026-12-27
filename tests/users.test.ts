@@ -107,3 +107,26 @@ describe("memories", () => {
     expect(res.body).toEqual(["secret"]);
   });
 });
+
+describe("DELETE /v1/me", () => {
+  it("needs a token", async () => {
+    await request(createHarness().app).delete("/v1/me").expect(401);
+  });
+
+  it("removes the account and its data, and nobody else's", async () => {
+    const h = createHarness();
+    const gone = await signIn(h);
+    const kept = await signIn(h, "grace@example.com");
+    const chats = await request(h.app).get("/v1/chats").set(gone.auth).expect(200);
+    const others = await request(h.app).get("/v1/chats").set(kept.auth).expect(200);
+    const userId = (await request(h.app).get("/v1/me").set(gone.auth)).body.id as string;
+
+    await request(h.app).delete("/v1/me").set(gone.auth).expect(204);
+
+    await request(h.app).get("/v1/me").set(gone.auth).expect(401);
+    expect(await h.stores.users.findById(userId)).toBeNull();
+    expect(await h.stores.chats.get(userId, chats.body[0].id)).toBeNull();
+    const left = await request(h.app).get("/v1/chats").set(kept.auth).expect(200);
+    expect(left.body).toEqual(others.body);
+  });
+});

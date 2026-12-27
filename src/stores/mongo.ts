@@ -176,6 +176,9 @@ export async function createMongoStores(uri: string): Promise<Stores> {
       const result = await Users.updateOne({ id }, { $pull: { memories: memory } });
       return result.modifiedCount > 0;
     },
+    async delete(id) {
+      await Users.deleteOne({ id });
+    },
   };
 
   const summary = (raw: { chatId: string; title: string; timestamp: number }): ChatSummary => ({
@@ -220,6 +223,9 @@ export async function createMongoStores(uri: string): Promise<Stores> {
     async delete(userId, chatId) {
       const result = await Chats.deleteOne({ id: userId, chatId });
       return result.deletedCount > 0;
+    },
+    async deleteAll(userId) {
+      await Chats.deleteMany({ id: userId });
     },
   };
 
