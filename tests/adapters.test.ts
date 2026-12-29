@@ -35,25 +35,35 @@ const silent = pino({ level: "silent" });
 describe("Resend mailer", () => {
   it("sends the code in both the HTML and the plain-text version", async () => {
     resendSend.mockResolvedValue({ error: null });
-    await createResendMailer("re_key", "Sanatan AI <hi@example.com>").sendOtp("ada@example.com", "482913");
+    await createResendMailer("re_key", "Sanatan AI <hi@example.com>").sendOtp("ada@example.com", "482913", "signin");
     expect(resendSend).toHaveBeenCalledTimes(1);
     const mail = resendSend.mock.calls[0]![0];
-    expect(mail).toMatchObject({ to: "ada@example.com", from: "Sanatan AI <hi@example.com>", subject: "Verify Your Email" });
+    expect(mail).toMatchObject({ to: "ada@example.com", from: "Sanatan AI <hi@example.com>", subject: "Your sign-in code" });
     expect(mail.html).toContain("482913");
     expect(mail.html).not.toContain("{{{OTP}}}");
     expect(mail.text).toContain("482913");
   });
 
+  it("says what the code will do, so it is not mistaken for a sign-in code", async () => {
+    resendSend.mockResolvedValue({ error: null });
+    await createResendMailer("re_key", "x@example.com").sendOtp("ada@example.com", "482913", "delete_account");
+    const mail = resendSend.mock.calls[0]![0];
+    expect(mail.subject).toBe("Code to delete your account");
+    expect(mail.html).toContain("permanently delete");
+    expect(mail.html).not.toContain("{{{");
+    expect(mail.text).toContain("permanently delete");
+  });
+
   it("throws when Resend reports an error, so the caller can say the email was not sent", async () => {
     resendSend.mockResolvedValue({ error: { message: "domain not verified" } });
-    await expect(createResendMailer("re_key", "x@example.com").sendOtp("ada@example.com", "123456")).rejects.toThrow(
+    await expect(createResendMailer("re_key", "x@example.com").sendOtp("ada@example.com", "123456", "signin")).rejects.toThrow(
       /domain not verified/,
     );
   });
 
   it("passes a network failure on", async () => {
     resendSend.mockRejectedValue(new Error("socket hang up"));
-    await expect(createResendMailer("re_key", "x@example.com").sendOtp("a@b.co", "123456")).rejects.toThrow(/socket hang up/);
+    await expect(createResendMailer("re_key", "x@example.com").sendOtp("a@b.co", "123456", "signin")).rejects.toThrow(/socket hang up/);
   });
 });
 
@@ -61,8 +71,8 @@ describe("console mailer", () => {
   it("logs the code, and says that nothing was emailed", async () => {
     const warn = vi.fn();
     const logger = { warn } as unknown as Logger;
-    await createConsoleMailer(logger).sendOtp("ada@example.com", "123456");
-    expect(warn).toHaveBeenCalledWith({ to: "ada@example.com", otp: "123456" }, expect.stringContaining("not emailed"));
+    await createConsoleMailer(logger).sendOtp("ada@example.com", "123456", "delete_account");
+    expect(warn).toHaveBeenCalledWith({ to: "ada@example.com", otp: "123456", purpose: "delete_account" }, expect.stringContaining("not emailed"));
   });
 });
 

@@ -24,7 +24,7 @@ const deleteMemoryBody = z.object({ memory: z.string().min(1).max(1000) });
 /** Mounted at /v1/me. */
 export function userRoutes(deps: { auth: AuthService; tokens: TokenKit; stores: Stores; cookies: CookieSettings }) {
   const { auth, tokens, cookies, stores } = deps;
-  const { users, chats, sessions, otps } = stores;
+  const { users, chats, sessions } = stores;
   const router = Router();
   router.use(requireAuth(tokens, users));
 
@@ -43,10 +43,9 @@ export function userRoutes(deps: { auth: AuthService; tokens: TokenKit; stores: 
   // account is still there to sign in to and try again.
   router.delete("/", async (req, res) => {
     const { id, email } = currentUser(req);
-    await auth.confirmCode(email, confirmBody.parse(req.body ?? {}).otp);
+    await auth.confirm(email, "delete_account", confirmBody.parse(req.body ?? {}));
     await chats.deleteAll(id);
-    await otps.delete(email);
-    await otps.resetAttempts(email);
+    await auth.forgetCodes(email);
     await sessions.revokeAllForUser(id);
     await users.delete(id);
     clearSessionCookies(res, cookies);

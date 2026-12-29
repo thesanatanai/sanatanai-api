@@ -117,7 +117,7 @@ describe("DELETE /v1/me", () => {
     const h = createHarness();
     const s = await signIn(h);
     await request(h.app).delete("/v1/me").set(s.auth).expect(400);
-    const otp = await confirmationCode(h);
+    const otp = await confirmationCode(h, s.auth, "delete_account");
     const wrong = otp === "000000" ? "111111" : "000000";
     const res = await request(h.app).delete("/v1/me").set(s.auth).send({ otp: wrong }).expect(400);
     expect(res.body.code).toBe("otp_invalid");
@@ -132,7 +132,7 @@ describe("DELETE /v1/me", () => {
     const others = await request(h.app).get("/v1/chats").set(kept.auth).expect(200);
     const userId = (await request(h.app).get("/v1/me").set(gone.auth)).body.id as string;
 
-    await request(h.app).delete("/v1/me").set(gone.auth).send({ otp: await confirmationCode(h) }).expect(204);
+    await request(h.app).delete("/v1/me").set(gone.auth).send({ otp: await confirmationCode(h, gone.auth, "delete_account") }).expect(204);
 
     await request(h.app).get("/v1/me").set(gone.auth).expect(401);
     expect(await h.stores.users.findById(userId)).toBeNull();

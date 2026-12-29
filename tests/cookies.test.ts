@@ -252,7 +252,7 @@ describe("signing out", () => {
       .set("Origin", ORIGIN)
       .set("Authorization", `Bearer ${laptop.res.body.accessToken}`)
       .set("Cookie", laptop.cookie)
-      .send({ otp: await confirmationCode(h) })
+      .send({ otp: await confirmationCode(h, { Authorization: `Bearer ${laptop.res.body.accessToken}` }, "logout_all") })
       .expect(204);
     expect(find(res, "refresh_token")).toMatch(/Max-Age=0/);
     await request(h.app).post("/v1/auth/refresh").set("Cookie", `refresh_token=${phone.refresh}`).expect(401);

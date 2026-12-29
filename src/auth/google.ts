@@ -5,6 +5,8 @@ export interface GoogleIdentity {
   email: string;
   name: string;
   picture: string;
+  /** What the client asked Google to put in this token, if anything. */
+  nonce?: string | undefined;
 }
 
 /** Turns the ID token the browser got from Google into a verified identity. */
@@ -28,6 +30,7 @@ export function createGoogleVerifier(clientId: string): GoogleVerifier {
       email: payload.email.toLowerCase(),
       name: payload.name || payload.email.split("@")[0] || "Guest",
       picture: payload.picture ?? "",
+      nonce: payload.nonce,
     };
   };
 }

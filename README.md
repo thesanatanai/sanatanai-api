@@ -93,7 +93,9 @@ All paths start with `/v1`. Bodies are JSON. Errors are `{ "error": "message", "
 | `POST /auth/otp/verify` | `{ email, otp, locale? }` | session |
 | `POST /auth/refresh` | none (cookie mode) or `{ refreshToken }` (bearer mode) | session (a new refresh token: the old one is now spent) |
 | `POST /auth/logout` | none, or `{ refreshToken }` | `204`, and the cookies are cleared |
-| `POST /auth/logout-all` | (access token) `{ otp }` | `204`, every session of the user ends, cookies cleared |
+| `POST /auth/confirm/code` | (access token) `{ action }` | `{ message, newIn }`, emails a code for that action |
+| `POST /auth/confirm/google` | (access token) `{ action }` | `{ nonce }` for a Google sign-in that confirms that action |
+| `POST /auth/logout-all` | (access token) `{ otp }` or `{ credential }` | `204`, every session of the user ends, cookies cleared |
 
 **Two modes.** By default (browsers) the API sets one cookie and answers `{ accessToken, expiresIn, user }`:
 
@@ -107,7 +109,12 @@ A refresh that fails for good (`invalid_refresh_token`, `refresh_reused`) also c
 
 **CSRF.** A request that changes something, carries our cookies, and has an `Origin` that is not in `CORS_ORIGINS` is refused with `403 bad_origin`. Calls made with a bearer header and no cookies are not forgeable from another site.
 
-**Confirming.** `POST /auth/logout-all` and `DELETE /me` also need `{ otp }`, a code emailed to the account: ask for it with `POST /auth/otp/request` and the account's email, Google accounts included. A `429` with `newIn` means an earlier code is still valid. A missing, wrong or expired code is `400` and nothing changes.
+**Confirming.** `POST /auth/logout-all` and `DELETE /me` also need proof that it is really the account's owner. `action` is `logout_all` or `delete_account`, and the body is one of:
+
+- `{ otp }`: the code emailed by `POST /auth/confirm/code` for that action. A sign-in code, or the code of the other action, does not work. A `429` with `newIn` means the earlier code for this action is still valid.
+- `{ credential }`: a Google ID token of the same email address, made with the `nonce` from `POST /auth/confirm/google` for that action. Each nonce works once, for ten minutes.
+
+A missing or wrong proof is `400` and nothing changes.
 
 Email codes are six digits, valid ten minutes, one per two minutes. Five wrong tries lock that email for fifteen minutes. Google sign-in needs a verified email address.
 
@@ -117,7 +124,7 @@ Email codes are six digits, valid ten minutes, one per two minutes. Five wrong t
 | --- | --- |
 | `GET /me` | `{ id, name, email, picture, preferredLocale, memories }` |
 | `PATCH /me` | `{ name?, preferredLocale? }` (`en` or `hi`) |
-| `DELETE /me` | Body `{ otp }` (see below). Deletes the account with its chats, memories and sessions. `204` |
+| `DELETE /me` | Body `{ otp }` or `{ credential }` (see below). Deletes the account with its chats, memories and sessions. `204` |
 | `GET /me/memories` | `string[]` |
 | `DELETE /me/memories` | JSON body `{ memory }`, removes that one |
 

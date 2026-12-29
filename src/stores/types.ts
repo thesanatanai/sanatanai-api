@@ -52,6 +52,10 @@ export interface SessionStore {
 }
 
 export interface OtpRecord {
+  /**
+   * What the code is filed under: the address for a sign-in code, and the purpose
+   * with the address for any other (see `AuthService`).
+   */
   email: string;
   otpHash: string;
   createdAt: number;

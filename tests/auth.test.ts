@@ -432,7 +432,7 @@ describe("signing out", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + OTP_RESEND_MS + 1000 });
     const laptop = await signIn(h);
     await request(h.app).post("/v1/auth/logout-all").set(laptop.auth).expect(400);
-    await request(h.app).post("/v1/auth/logout-all").set(laptop.auth).send({ otp: await confirmationCode(h) }).expect(204);
+    await request(h.app).post("/v1/auth/logout-all").set(laptop.auth).send({ otp: await confirmationCode(h, laptop.auth, "logout_all") }).expect(204);
     await request(h.app).post("/v1/auth/refresh").set("X-Auth-Mode", "bearer").send({ refreshToken: phone.refreshToken }).expect(401);
     await request(h.app).post("/v1/auth/refresh").set("X-Auth-Mode", "bearer").send({ refreshToken: laptop.refreshToken }).expect(401);
   });
@@ -450,5 +450,76 @@ describe("rate limiting", () => {
     const res = await request(h.app).post("/v1/auth/google").set("X-Auth-Mode", "bearer").send({ credential: "forged" }).expect(429);
     expect(res.body.code).toBe("rate_limited");
     expect(res.headers["ratelimit"] ?? res.headers["ratelimit-policy"]).toBeDefined();
+  });
+});
+
+describe("confirming a destructive action", () => {
+  const challenge = async (h: ReturnType<typeof createHarness>, auth: { Authorization: string }, action: string) =>
+    (await request(h.app).post("/v1/auth/confirm/google").set(auth).send({ action }).expect(200)).body.nonce as string;
+
+  it("needs a session to ask for a code or a challenge", async () => {
+    const h = createHarness();
+    for (const path of ["code", "google"]) {
+      await request(h.app).post(`/v1/auth/confirm/${path}`).send({ action: "delete_account" }).expect(401);
+    }
+    expect(h.mail.sent).toHaveLength(0);
+  });
+
+  it("keeps each code to the one thing it was asked for", async () => {
+    const h = createHarness();
+    const s = await signIn(h);
+    const logout = await confirmationCode(h, s.auth, "logout_all");
+    const remove = await confirmationCode(h, s.auth, "delete_account");
+    await request(h.app).post("/v1/auth/otp/request").send({ email: "ada@example.com" }).expect(200);
+    const login = h.mail.lastOtp("ada@example.com")!;
+    expect(h.mail.sent.slice(-3).map((mail) => mail.purpose)).toEqual(["logout_all", "delete_account", "signin"]);
+
+    // Skipped only when two random codes happen to be equal.
+    const refused = async (otp: string, own: string, send: (otp: string) => request.Test) => {
+      if (otp !== own) await send(otp).expect(400);
+    };
+    const toDelete = (otp: string) => request(h.app).delete("/v1/me").set(s.auth).send({ otp });
+    const toLogout = (otp: string) => request(h.app).post("/v1/auth/logout-all").set(s.auth).send({ otp });
+    await refused(login, remove, toDelete);
+    await refused(logout, remove, toDelete);
+    await refused(login, logout, toLogout);
+    await refused(remove, logout, toLogout);
+    if (remove !== login) {
+      await request(h.app).post("/v1/auth/otp/verify").send({ email: "ada@example.com", otp: remove }).expect(400);
+    }
+    await toLogout(logout).expect(204);
+    await toDelete(remove).expect(204);
+  });
+
+  it("accepts Google for the same account, made for that action, once", async () => {
+    const h = createHarness();
+    const s = await signIn(h);
+    const nonce = await challenge(h, s.auth, "logout_all");
+    const send = (credential: string) =>
+      request(h.app).post("/v1/auth/logout-all").set(s.auth).send({ credential });
+    await send(`google-ada:${nonce}`).expect(204);
+    const again = await send(`google-ada:${nonce}`).expect(400);
+    expect(again.body.code).toBe("google_expired");
+  });
+
+  it.each([
+    ["another Google account", (nonce: string) => `google-grace:${nonce}`, "google_mismatch"],
+    ["a token from signing in", () => "google-ada", "google_invalid"],
+    ["a token with a different nonce", () => "google-ada:something-else", "google_invalid"],
+    ["a token Google does not accept", () => "forged", "google_invalid"],
+  ])("refuses %s", async (_name, credential, code) => {
+    const h = createHarness();
+    const s = await signIn(h);
+    const nonce = await challenge(h, s.auth, "delete_account");
+    const res = await request(h.app).delete("/v1/me").set(s.auth).send({ credential: credential(nonce) }).expect(400);
+    expect(res.body.code).toBe(code);
+    await request(h.app).get("/v1/me").set(s.auth).expect(200);
+  });
+
+  it("refuses the challenge of the other action", async () => {
+    const h = createHarness();
+    const s = await signIn(h);
+    const nonce = await challenge(h, s.auth, "logout_all");
+    await request(h.app).delete("/v1/me").set(s.auth).send({ credential: `google-ada:${nonce}` }).expect(400);
   });
 });

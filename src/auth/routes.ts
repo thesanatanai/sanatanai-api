@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { HttpError } from "../lib/errors.js";
 import { limiter } from "../lib/rateLimit.js";
-import { confirmBody, emailSchema, localeSchema, otpSchema } from "../lib/schemas.js";
+import { confirmActionSchema, confirmBody, emailSchema, localeSchema, otpSchema } from "../lib/schemas.js";
 import { REFRESH_COOKIE, clearSessionCookies, readCookie, setSessionCookies } from "./cookies.js";
 import type { CookieSettings } from "./cookies.js";
 import { currentUser, requireAuth } from "./middleware.js";
@@ -16,6 +16,7 @@ const googleBody = z.object({
   locale: localeSchema.optional(),
 });
 const otpRequestBody = z.object({ email: emailSchema });
+const confirmRequestBody = z.object({ action: confirmActionSchema });
 const otpVerifyBody = z.object({
   email: emailSchema,
   otp: otpSchema,
@@ -100,9 +101,20 @@ export function authRoutes({ auth, tokens, users, cookies, refreshTtlSeconds, ra
     res.status(204).end();
   });
 
+  // Both go to the signed-in account only, so nobody else can make it receive these.
+  router.post("/confirm/code", requireAuth(tokens, users), async (req, res) => {
+    const { action } = confirmRequestBody.parse(req.body ?? {});
+    res.json({ message: "Done", ...(await auth.requestOtp(currentUser(req).email, action)) });
+  });
+
+  router.post("/confirm/google", requireAuth(tokens, users), async (req, res) => {
+    const { action } = confirmRequestBody.parse(req.body ?? {});
+    res.json(await auth.googleChallenge(currentUser(req).email, action));
+  });
+
   router.post("/logout-all", requireAuth(tokens, users), async (req, res) => {
     const { id, email } = currentUser(req);
-    await auth.confirmCode(email, confirmBody.parse(req.body ?? {}).otp);
+    await auth.confirm(email, "logout_all", confirmBody.parse(req.body ?? {}));
     await auth.logoutEverywhere(id);
     clearSessionCookies(res, cookies);
     res.status(204).end();

@@ -6,7 +6,7 @@ import type { GeminiClient } from "../../src/ai/gemini.js";
 import type { WebTools } from "../../src/ai/tools.js";
 import { createApp } from "../../src/app.js";
 import type { GoogleVerifier } from "../../src/auth/google.js";
-import type { Mailer } from "../../src/auth/mailer.js";
+import type { CodePurpose, Mailer } from "../../src/auth/mailer.js";
 import { loadConfig } from "../../src/config.js";
 import type { Config } from "../../src/config.js";
 import { unauthorized } from "../../src/lib/errors.js";
@@ -37,15 +37,15 @@ export function testConfig(overrides: Record<string, string> = {}): Config {
 // ---------------------------------------------------------------------------
 
 export function fakeMailer() {
-  const sent: { to: string; otp: string }[] = [];
+  const sent: { to: string; otp: string; purpose: CodePurpose }[] = [];
   let failNext = false;
   const mailer: Mailer = {
-    async sendOtp(to, otp) {
+    async sendOtp(to, otp, purpose) {
       if (failNext) {
         failNext = false;
         throw new Error("mail provider is down");
       }
-      sent.push({ to, otp });
+      sent.push({ to, otp, purpose });
     },
   };
   return {
@@ -61,9 +61,11 @@ export function fakeMailer() {
 
 export function fakeGoogle(identities: Record<string, { email: string; name: string; picture?: string }>) {
   const verifier: GoogleVerifier = async (credential) => {
-    const identity = identities[credential];
+    // "google-ada:<nonce>" is Ada's token made with that nonce.
+    const [account = "", nonce] = credential.split(":");
+    const identity = identities[account];
     if (!identity) throw unauthorized("Google sign-in could not be verified", "invalid_google_token");
-    return { picture: "", ...identity };
+    return { picture: "", nonce, ...identity };
   };
   return verifier;
 }
@@ -210,9 +212,14 @@ export async function signIn(h: Harness, email = "ada@example.com"): Promise<Ses
   };
 }
 
-/** Asks for a fresh emailed code, as a client does before a destructive request. */
-export async function confirmationCode(h: Harness, email = "ada@example.com"): Promise<string> {
-  await request(h.app).post("/v1/auth/otp/request").send({ email }).expect(200);
+/** Asks for the emailed code of an action, as a signed-in client does before a destructive request. */
+export async function confirmationCode(
+  h: Harness,
+  auth: { Authorization: string } | { Cookie: string },
+  action: "logout_all" | "delete_account",
+  email = "ada@example.com",
+): Promise<string> {
+  await request(h.app).post("/v1/auth/confirm/code").set(auth).send({ action }).expect(200);
   return h.mail.lastOtp(email)!;
 }
 
