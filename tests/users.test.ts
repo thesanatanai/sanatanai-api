@@ -1,7 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { MEMORY_MAX_CHARS, MEMORY_MAX_COUNT } from "../src/lib/schemas.js";
-import { createHarness, signIn } from "./helpers/harness.js";
+import { confirmationCode, createHarness, signIn } from "./helpers/harness.js";
 
 describe("GET /v1/me", () => {
   it("needs a token", async () => {
@@ -113,6 +113,17 @@ describe("DELETE /v1/me", () => {
     await request(createHarness().app).delete("/v1/me").expect(401);
   });
 
+  it("keeps the account without the emailed code", async () => {
+    const h = createHarness();
+    const s = await signIn(h);
+    await request(h.app).delete("/v1/me").set(s.auth).expect(400);
+    const otp = await confirmationCode(h);
+    const wrong = otp === "000000" ? "111111" : "000000";
+    const res = await request(h.app).delete("/v1/me").set(s.auth).send({ otp: wrong }).expect(400);
+    expect(res.body.code).toBe("otp_invalid");
+    await request(h.app).get("/v1/me").set(s.auth).expect(200);
+  });
+
   it("removes the account and its data, and nobody else's", async () => {
     const h = createHarness();
     const gone = await signIn(h);
@@ -121,7 +132,7 @@ describe("DELETE /v1/me", () => {
     const others = await request(h.app).get("/v1/chats").set(kept.auth).expect(200);
     const userId = (await request(h.app).get("/v1/me").set(gone.auth)).body.id as string;
 
-    await request(h.app).delete("/v1/me").set(gone.auth).expect(204);
+    await request(h.app).delete("/v1/me").set(gone.auth).send({ otp: await confirmationCode(h) }).expect(204);
 
     await request(h.app).get("/v1/me").set(gone.auth).expect(401);
     expect(await h.stores.users.findById(userId)).toBeNull();

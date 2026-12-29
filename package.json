@@ -1,6 +1,6 @@
 {
   "name": "sanatanai-api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Standalone backend for Sanatan AI: auth with refresh tokens, chats, memories and streaming Gemini replies.",

@@ -1,7 +1,7 @@
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig, cookieSettings, ConfigError } from "../src/config.js";
-import { createHarness, sendMessage, signIn, testConfig, SECRET } from "./helpers/harness.js";
+import { confirmationCode, createHarness, sendMessage, signIn, testConfig, SECRET } from "./helpers/harness.js";
 import type { Harness } from "./helpers/harness.js";
 
 const ORIGIN = "https://app.example.com";
@@ -252,6 +252,7 @@ describe("signing out", () => {
       .set("Origin", ORIGIN)
       .set("Authorization", `Bearer ${laptop.res.body.accessToken}`)
       .set("Cookie", laptop.cookie)
+      .send({ otp: await confirmationCode(h) })
       .expect(204);
     expect(find(res, "refresh_token")).toMatch(/Max-Age=0/);
     await request(h.app).post("/v1/auth/refresh").set("Cookie", `refresh_token=${phone.refresh}`).expect(401);

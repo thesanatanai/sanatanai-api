@@ -93,7 +93,7 @@ All paths start with `/v1`. Bodies are JSON. Errors are `{ "error": "message", "
 | `POST /auth/otp/verify` | `{ email, otp, locale? }` | session |
 | `POST /auth/refresh` | none (cookie mode) or `{ refreshToken }` (bearer mode) | session (a new refresh token: the old one is now spent) |
 | `POST /auth/logout` | none, or `{ refreshToken }` | `204`, and the cookies are cleared |
-| `POST /auth/logout-all` | (access token) | `204`, every session of the user ends, cookies cleared |
+| `POST /auth/logout-all` | (access token) `{ otp }` | `204`, every session of the user ends, cookies cleared |
 
 **Two modes.** By default (browsers) the API sets one cookie and answers `{ accessToken, expiresIn, user }`:
 
@@ -107,6 +107,8 @@ A refresh that fails for good (`invalid_refresh_token`, `refresh_reused`) also c
 
 **CSRF.** A request that changes something, carries our cookies, and has an `Origin` that is not in `CORS_ORIGINS` is refused with `403 bad_origin`. Calls made with a bearer header and no cookies are not forgeable from another site.
 
+**Confirming.** `POST /auth/logout-all` and `DELETE /me` also need `{ otp }`, a code emailed to the account: ask for it with `POST /auth/otp/request` and the account's email, Google accounts included. A `429` with `newIn` means an earlier code is still valid. A missing, wrong or expired code is `400` and nothing changes.
+
 Email codes are six digits, valid ten minutes, one per two minutes. Five wrong tries lock that email for fifteen minutes. Google sign-in needs a verified email address.
 
 ### Profile
@@ -115,7 +117,7 @@ Email codes are six digits, valid ten minutes, one per two minutes. Five wrong t
 | --- | --- |
 | `GET /me` | `{ id, name, email, picture, preferredLocale, memories }` |
 | `PATCH /me` | `{ name?, preferredLocale? }` (`en` or `hi`) |
-| `DELETE /me` | Deletes the account with its chats, memories and sessions. `204` |
+| `DELETE /me` | Body `{ otp }` (see below). Deletes the account with its chats, memories and sessions. `204` |
 | `GET /me/memories` | `string[]` |
 | `DELETE /me/memories` | JSON body `{ memory }`, removes that one |
 

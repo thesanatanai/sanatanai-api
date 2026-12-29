@@ -114,7 +114,7 @@ export function createApp(deps: AppDeps): Express {
       rateLimit: config.RATE_LIMIT_AUTH,
     }),
   );
-  v1.use("/me", userRoutes({ tokens, stores, cookies: cookieSettings(config) }));
+  v1.use("/me", userRoutes({ auth, tokens, stores, cookies: cookieSettings(config) }));
   // The AI router goes first: it handles /:chatId/messages and /:chatId/title.
   v1.use("/chats", ai.chats);
   v1.use("/chats", chatRoutes({ tokens, users: stores.users, chats: stores.chats, bodyLimit: config.BODY_LIMIT }));

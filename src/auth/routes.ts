@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { HttpError } from "../lib/errors.js";
 import { limiter } from "../lib/rateLimit.js";
-import { emailSchema, localeSchema } from "../lib/schemas.js";
+import { confirmBody, emailSchema, localeSchema, otpSchema } from "../lib/schemas.js";
 import { REFRESH_COOKIE, clearSessionCookies, readCookie, setSessionCookies } from "./cookies.js";
 import type { CookieSettings } from "./cookies.js";
 import { currentUser, requireAuth } from "./middleware.js";
@@ -18,7 +18,7 @@ const googleBody = z.object({
 const otpRequestBody = z.object({ email: emailSchema });
 const otpVerifyBody = z.object({
   email: emailSchema,
-  otp: z.string().trim().regex(/^\d{6}$/, "must be 6 digits"),
+  otp: otpSchema,
   locale: localeSchema.optional(),
 });
 /** The refresh token may come in the body (apps) or in its cookie (browsers). */
@@ -101,7 +101,9 @@ export function authRoutes({ auth, tokens, users, cookies, refreshTtlSeconds, ra
   });
 
   router.post("/logout-all", requireAuth(tokens, users), async (req, res) => {
-    await auth.logoutEverywhere(currentUser(req).id);
+    const { id, email } = currentUser(req);
+    await auth.confirmCode(email, confirmBody.parse(req.body ?? {}).otp);
+    await auth.logoutEverywhere(id);
     clearSessionCookies(res, cookies);
     res.status(204).end();
   });

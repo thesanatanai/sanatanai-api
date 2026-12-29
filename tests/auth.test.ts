@@ -2,7 +2,7 @@ import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_OTP_TRIES, OTP_LIFETIME_MS, OTP_LOCK_MS, OTP_RESEND_MS, REFRESH_RACE_GRACE_MS } from "../src/auth/service.js";
 import { createTokenKit } from "../src/auth/tokens.js";
-import { SECRET, createHarness, signIn } from "./helpers/harness.js";
+import { SECRET, confirmationCode, createHarness, signIn } from "./helpers/harness.js";
 import type { Harness } from "./helpers/harness.js";
 
 afterEach(() => vi.useRealTimers());
@@ -431,7 +431,8 @@ describe("signing out", () => {
     const phone = await signIn(h);
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + OTP_RESEND_MS + 1000 });
     const laptop = await signIn(h);
-    await request(h.app).post("/v1/auth/logout-all").set(laptop.auth).expect(204);
+    await request(h.app).post("/v1/auth/logout-all").set(laptop.auth).expect(400);
+    await request(h.app).post("/v1/auth/logout-all").set(laptop.auth).send({ otp: await confirmationCode(h) }).expect(204);
     await request(h.app).post("/v1/auth/refresh").set("X-Auth-Mode", "bearer").send({ refreshToken: phone.refreshToken }).expect(401);
     await request(h.app).post("/v1/auth/refresh").set("X-Auth-Mode", "bearer").send({ refreshToken: laptop.refreshToken }).expect(401);
   });

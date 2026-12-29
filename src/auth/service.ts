@@ -96,15 +96,43 @@ export class AuthService {
   }
 
   async verifyOtp(email: string, otp: string, locale: Locale | undefined, client: ClientInfo) {
-    const { otps, users, tokens } = this.deps;
+    const { users } = this.deps;
+    try {
+      await this.confirmCode(email, otp);
+    } catch (error) {
+      // Signing in has always answered 401 for an expired code.
+      if (error instanceof HttpError && error.code === "otp_expired") throw unauthorized("OTP expired", "otp_expired");
+      throw error;
+    }
+
+    const existing = await users.findByEmail(email);
+    const user =
+      existing ??
+      (await users.create({
+        name: "Guest",
+        email,
+        picture: "",
+        preferredLocale: locale ?? "hi",
+      }));
+    return this.startSession(user, client);
+  }
+
+  /**
+   * Checks an emailed code and spends it. Also the proof asked for before an
+   * account is deleted or signed out everywhere: a stolen access token alone is
+   * not enough. Failures are 400, never 401, so a client with a good session does
+   * not mistake a bad code for an expired token.
+   */
+  async confirmCode(email: string, otp: string): Promise<void> {
+    const { otps, tokens } = this.deps;
 
     if (await this.isLocked(email)) throw tooManyRequests(LOCKED);
 
     const record = await otps.get(email);
-    if (!record) throw unauthorized("OTP expired", "otp_expired");
+    if (!record) throw new HttpError(400, "OTP expired", "otp_expired");
     if (record.createdAt + OTP_LIFETIME_MS < this.now()) {
       await otps.delete(email);
-      throw unauthorized("OTP expired", "otp_expired");
+      throw new HttpError(400, "OTP expired", "otp_expired");
     }
 
     // The guess is counted BEFORE it is compared, in one atomic step, so
@@ -125,17 +153,6 @@ export class AuthService {
 
     await otps.resetAttempts(email);
     await otps.delete(email);
-
-    const existing = await users.findByEmail(email);
-    const user =
-      existing ??
-      (await users.create({
-        name: "Guest",
-        email,
-        picture: "",
-        preferredLocale: locale ?? "hi",
-      }));
-    return this.startSession(user, client);
   }
 
   /**

@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import { currentUser, requireAuth } from "../auth/middleware.js";
+import type { AuthService } from "../auth/service.js";
 import type { TokenKit } from "../auth/tokens.js";
 import { badRequest, notFound } from "../lib/errors.js";
-import { MEMORY_MAX_COUNT, localeSchema, memorySchema } from "../lib/schemas.js";
+import { MEMORY_MAX_COUNT, confirmBody, localeSchema, memorySchema } from "../lib/schemas.js";
 import { clearSessionCookies } from "../auth/cookies.js";
 import type { CookieSettings } from "../auth/cookies.js";
 import type { Stores } from "../stores/types.js";
@@ -21,8 +22,8 @@ const patchBody = z
 const deleteMemoryBody = z.object({ memory: z.string().min(1).max(1000) });
 
 /** Mounted at /v1/me. */
-export function userRoutes(deps: { tokens: TokenKit; stores: Stores; cookies: CookieSettings }) {
-  const { tokens, cookies, stores } = deps;
+export function userRoutes(deps: { auth: AuthService; tokens: TokenKit; stores: Stores; cookies: CookieSettings }) {
+  const { auth, tokens, cookies, stores } = deps;
   const { users, chats, sessions, otps } = stores;
   const router = Router();
   router.use(requireAuth(tokens, users));
@@ -42,6 +43,7 @@ export function userRoutes(deps: { tokens: TokenKit; stores: Stores; cookies: Co
   // account is still there to sign in to and try again.
   router.delete("/", async (req, res) => {
     const { id, email } = currentUser(req);
+    await auth.confirmCode(email, confirmBody.parse(req.body ?? {}).otp);
     await chats.deleteAll(id);
     await otps.delete(email);
     await otps.resetAttempts(email);

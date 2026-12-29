@@ -210,6 +210,12 @@ export async function signIn(h: Harness, email = "ada@example.com"): Promise<Ses
   };
 }
 
+/** Asks for a fresh emailed code, as a client does before a destructive request. */
+export async function confirmationCode(h: Harness, email = "ada@example.com"): Promise<string> {
+  await request(h.app).post("/v1/auth/otp/request").send({ email }).expect(200);
+  return h.mail.lastOtp(email)!;
+}
+
 /** Reads a Server-Sent Events body into its JSON events. */
 export function parseEvents(body: string): Record<string, unknown>[] {
   return body
